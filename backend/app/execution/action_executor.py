@@ -8,7 +8,12 @@ import webbrowser
 from datetime import datetime
 from typing import Optional, Tuple
 import pyautogui
-import pygetwindow as gw
+
+if platform.system() == "Windows":
+    import pygetwindow as gw
+else:
+    gw = None
+
 from app.config import DATA_DIR
 from app.schemas import StructuredIntent
 

@@ -1,5 +1,10 @@
+import platform
 import pyautogui
-import pygetwindow as gw
+
+if platform.system() == "Windows":
+    import pygetwindow as gw
+else:
+    gw = None
 
 
 class ScreenInspector:
