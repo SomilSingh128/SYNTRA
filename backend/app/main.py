@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import time
 from typing import List, Optional
+import threading
 import cv2
 from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +23,7 @@ from app.perception.voice_engine import voice_engine
 from app.perception.screen_inspector import screen_inspector
 from app.schemas import (
     ActionLogResponse,
+    BenchmarkTrialRequest,
     CalibrationRequest,
     ExecutionStatus,
     GazeState,
@@ -56,6 +58,8 @@ class SyntraRuntimeController:
         
         # [NEW] Global cooldown tracker to prevent runaway executions
         self.last_exec_time: float = 0.0
+        self._benchmark_lock = threading.Lock()
+        self._benchmark_session: Optional[dict] = None
 
     def sync_profile_from_db(self) -> None:
         db = SessionLocal()
@@ -91,10 +95,36 @@ class SyntraRuntimeController:
         resolved_intent, score, active_mods, meta = eval_result
         self._process_and_execute(resolved_intent, score, active_mods, meta, start_t)
 
+    def _record_active_benchmark(
+        self,
+        intent: StructuredIntent,
+        start_perf: float,
+    ) -> None:
+        with self._benchmark_lock:
+            session = self._benchmark_session
+            if session is None:
+                return
 
+            self._benchmark_session = None
 
+        actual = intent.intent.upper()
+        expected = session["expected_intent"].upper()
 
+        false_activation = expected == "NONE" and actual != "NONE"
+        latency_ms = (time.perf_counter() - start_perf) * 1000
 
+        db = SessionLocal()
+        try:
+            benchmark_evaluator.record_trial(
+                db=db,
+                mode=session["mode"],
+                expected_intent=expected,
+                actual_intent=actual,
+                latency_ms=latency_ms,
+                false_activation=false_activation,
+            )
+        finally:
+            db.close()
 
     def _process_and_execute(
         self,
@@ -104,8 +134,9 @@ class SyntraRuntimeController:
         meta: dict,
         start_perf: float,
     ) -> None:
-        
+    
         # [NEW] Enforce 3.0 second cooldown between automated commands
+        self._record_active_benchmark(intent, start_perf)
         now = time.time()
         if (now - self.last_exec_time) < 3.0:
             return
@@ -518,6 +549,125 @@ def trigger_synopsis_demo(demo_id: int):
 
     return {"error": "Invalid demo_id (1-6)"}
 
+
+@app.post("/api/benchmark/session/start")
+def start_automatic_benchmark(expected_intent: str, mode: str = "MULTIMODAL"):
+    expected = expected_intent.strip().upper()
+    selected_mode = mode.strip().upper()
+
+    if not expected:
+        return {"success": False, "message": "expected_intent cannot be empty"}
+    if selected_mode != "MULTIMODAL":
+        return {
+            "success": False,
+            "message": "Automatic sessions currently support MULTIMODAL only",
+        }
+
+    with runtime._benchmark_lock:
+        if runtime._benchmark_session is not None:
+            return {"success": False, "message": "A benchmark session is already active"}
+        runtime._benchmark_session = {
+            "mode": selected_mode,
+            "expected_intent": expected,
+            "started_at": time.perf_counter(),
+        }
+
+    return {
+        "success": True,
+        "message": "Automatic benchmark session started",
+        "mode": selected_mode,
+        "expected_intent": expected,
+    }
+@app.get("/api/benchmark/session/status")
+def get_automatic_benchmark_status():
+    with runtime._benchmark_lock:
+        session = runtime._benchmark_session
+
+        if session is None:
+            return {
+                "active": False,
+                "mode": None,
+                "expected_intent": None
+            }
+
+        return {
+            "active": True,
+            "mode": session["mode"],
+            "expected_intent": session["expected_intent"]
+        }
+
+@app.post("/api/benchmark/session/stop")
+def stop_automatic_benchmark():
+    with runtime._benchmark_lock:
+        session = runtime._benchmark_session
+        if session is None:
+            return {"success": False, "message": "No active benchmark session"}
+        runtime._benchmark_session = None
+
+    expected = session["expected_intent"]
+    observation_ms = round(
+    (time.perf_counter() - session["started_at"]) * 1000.0, 2
+    )
+
+    db = SessionLocal()
+    try:
+        record = benchmark_evaluator.record_trial(
+            db=db,
+            mode=session["mode"],
+            expected_intent=expected,
+            actual_intent="NONE",
+            latency_ms=observation_ms,
+            false_activation=False,
+        )
+        return {
+            "success": True,
+            "message": "No detection recorded for this session",
+            "trial_id": record.id,
+            "expected_intent": expected,
+            "actual_intent": "NONE",
+            "is_correct": record.is_correct,
+            "observation_window_ms": round(observation_ms, 2),
+        }
+    finally:
+        db.close()
+
+
+@app.post("/api/benchmark/trials")
+def create_benchmark_trial(
+    payload: BenchmarkTrialRequest,
+    db: Session = Depends(get_db),
+):
+    expected = payload.expected_intent.strip().upper()
+    actual = payload.actual_intent.strip().upper()
+
+    # An unexpected action when NONE was expected is a false activation.
+    false_activation = (
+        payload.false_activation
+        or (expected == "NONE" and actual != "NONE")
+    )
+
+    record = benchmark_evaluator.record_trial(
+        db=db,
+        mode=payload.mode.value,
+        expected_intent=expected,
+        actual_intent=actual,
+        latency_ms=payload.latency_ms,
+        false_activation=false_activation,
+    )
+
+    return {
+        "message": "Benchmark trial recorded successfully",
+        "trial": {
+            "id": record.id,
+            "timestamp": record.timestamp,
+            "mode": record.mode,
+            "expected_intent": record.expected_intent,
+            "actual_intent": record.actual_intent,
+            "is_correct": record.is_correct,
+            "false_activation": record.false_activation,
+            "latency_ms": record.latency_ms,
+        },
+    }
 
 @app.get("/api/logs", response_model=List[ActionLogResponse])
 def get_action_logs(limit: int = 40, db: Session = Depends(get_db)):

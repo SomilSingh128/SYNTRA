@@ -194,7 +194,7 @@ def get_analytics_summary(db: Session) -> Dict:
 
     return {
         "total_actions": total,
-        "success_rate": round((success_count / total) * 100, 1) if total > 0 else 100.0,
+        "success_rate": round((success_count / total) * 100, 1) if total > 0 else None,
         "security_interceptions": blocked_count,
         "avg_latency_ms": round(avg_latency, 1),
         "avg_fusion_confidence": round(avg_confidence * 100, 1),

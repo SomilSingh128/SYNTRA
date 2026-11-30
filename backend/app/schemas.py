@@ -23,7 +23,21 @@ class ExecutionStatus(str, Enum):
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
 
+class BenchmarkMode(str, Enum):
+    GAZE_ONLY = "GAZE_ONLY"
+    GESTURE_ONLY = "GESTURE_ONLY"
+    VOICE_ONLY = "VOICE_ONLY"
+    MULTIMODAL = "MULTIMODAL"
 
+
+class BenchmarkTrialRequest(BaseModel):
+    mode: BenchmarkMode
+    expected_intent: str = Field(min_length=1, max_length=64)
+    actual_intent: str = Field(min_length=1, max_length=64)
+    latency_ms: float = Field(ge=0)
+    false_activation: bool = False
+
+    
 # --- Real-Time Perception Outputs ---
 class GazeState(BaseModel):
     x: int = 0

@@ -75,37 +75,11 @@ class BenchmarkEvaluator:
     def get_comparative_metrics(db: Session) -> List[Dict]:
         """
         Returns comparative metrics across individual vs. multimodal modes for the React Analytics Charts.
-        Seeds baseline empirical evaluation data if no manual trials have been run yet.
+        Returns an empty list when no benchmark trials have been recorded.
         """
         records = db.query(BenchmarkRecord).all()
         if not records:
-            # Return baseline empirical evaluation metrics matching SYNTRA architectural benchmarks
-            return [
-                {
-                    "mode": "Gaze Only",
-                    "accuracy": 78.5,
-                    "latency_ms": 42.0,
-                    "false_activation_rate": 18.4,
-                },
-                {
-                    "mode": "Gesture Only",
-                    "accuracy": 85.2,
-                    "latency_ms": 38.5,
-                    "false_activation_rate": 11.2,
-                },
-                {
-                    "mode": "Voice Only",
-                    "accuracy": 88.0,
-                    "latency_ms": 410.0,
-                    "false_activation_rate": 6.5,
-                },
-                {
-                    "mode": "SYNTRA Multimodal",
-                    "accuracy": 96.4,
-                    "latency_ms": 195.0,
-                    "false_activation_rate": 1.8,
-                },
-            ]
+            return []
 
         modes = ["GAZE_ONLY", "GESTURE_ONLY", "VOICE_ONLY", "MULTIMODAL"]
         summary = []
@@ -116,7 +90,11 @@ class BenchmarkEvaluator:
             total = len(subset)
             correct = sum(1 for r in subset if r.is_correct)
             false_acts = sum(1 for r in subset if r.false_activation)
-            avg_lat = sum(r.latency_ms for r in subset) / total
+            detected_trials = [r for r in subset if r.actual_intent != "NONE"]
+            avg_lat = (
+                sum(r.latency_ms for r in detected_trials) / len(detected_trials)
+                if detected_trials else 0.0
+            )
             summary.append(
                 {
                     "mode": m.replace("_", " ").title(),
