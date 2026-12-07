@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     DEFAULT_GAZE_WEIGHT: float = Field(default=0.40, ge=0.0, le=1.0)
     DEFAULT_GESTURE_WEIGHT: float = Field(default=0.30, ge=0.0, le=1.0)
     DEFAULT_VOICE_WEIGHT: float = Field(default=0.30, ge=0.0, le=1.0)
-    DEFAULT_CONFIDENCE_THRESHOLD: float = Field(default=0.70, ge=0.1, le=1.0)
+    DEFAULT_CONFIDENCE_THRESHOLD: float = Field(default=0.50, ge=0.1, le=1.0)
     TEMPORAL_WINDOW_SECONDS: float = Field(default=2.5, ge=0.5, le=10.0)
     DEFAULT_DWELL_TIME_MS: int = Field(default=1200, ge=300, le=5000)
 

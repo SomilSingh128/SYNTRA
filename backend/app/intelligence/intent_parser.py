@@ -96,7 +96,27 @@ class IntentParser:
         # 5. Navigation ("Go back", "Back")
         if clean in ("go back", "back", "navigate back", "previous page"):
             return StructuredIntent(intent="GO_BACK", raw_source="RULE")
+        
+        # Switch to an already-open application
+        switch_match = re.match(r"^switch\s+to\s+(.+)$", clean)
+        if switch_match:
+            app_name = switch_match.group(1).strip()
+            return StructuredIntent(
+                intent="SWITCH_APPLICATION",
+                target=app_name,
+                raw_source="RULE"
+            )
+        
+        # 6. Minimize / Maximize Application
+        if clean in ("minimize application", "minimize window", "minimize"):
+            return StructuredIntent(
+                intent="MINIMIZE_APPLICATION", raw_source="RULE"
+            )
 
+        if clean in ("maximize application", "maximize window", "maximize"):
+            return StructuredIntent(
+                intent="MAXIMIZE_APPLICATION", raw_source="RULE"
+            )
         # 6. Close Window ("Close that", "Close it", "Close Chrome")
         close_match = re.match(r"^close\s+(.+)$", clean)
         if close_match or clean == "close":

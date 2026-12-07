@@ -34,6 +34,7 @@ class ActionExecutor:
         self.screenshots_dir.mkdir(parents=True, exist_ok=True)
         self._is_grabbing: bool = False
         self._last_click_time: float = 0.0
+        self._last_minimized_window = None
 
     def move_cursor(self, x: int, y: int) -> None:
         """Moves the system mouse pointer smoothly to (x, y) without blocking."""
@@ -59,11 +60,29 @@ class ActionExecutor:
         action = intent.intent.upper()
         target = (intent.target or "").strip()
 
-        try:
+        try:            
+            if action == "SWITCH_APPLICATION":
+                if not target:
+                    return False, "No application specified"
+
+                try:
+                    matching_windows = gw.getWindowsWithTitle(target)
+
+                    for win in matching_windows:
+                        if win.title and win.title.lower() not in ("desktop", "program manager"):
+                            if win.isMinimized:
+                                win.restore()
+                            win.activate()
+                            return True, f"Switched to '{win.title}'"
+
+                    return False, f"No open window found for '{target}'"
+
+                except Exception as exc:
+                    return False, f"Could not switch to '{target}': {str(exc)}"
             # 1. OPEN APPLICATION OR URL (Demo 1, Demo 2, Demo 4, Demo 5)
             if action == "OPEN_APPLICATION":
                 return self._open_application(target)
-
+            
             # 2. WEB SEARCH (Demo 5 & LLM Complex Query Example)
             if action == "WEB_SEARCH":
                 query = intent.query or target
@@ -144,10 +163,60 @@ class ActionExecutor:
             if action == "GO_BACK":
                 pyautogui.hotkey("alt", "left")
                 return True, "Navigated back"
+            
+            if action == "MINIMIZE_APPLICATION":
+                if self.os_name == "windows":
+                    win = gw.getActiveWindow()
+                    if win:
+                        self._last_minimized_window = win
+                        win.minimize()
+                        return True, "Minimized active window"
+                return False, "Could not minimize active window"
 
+            if action == "MAXIMIZE_APPLICATION":
+                if self.os_name == "windows":
+                    win = self._last_minimized_window or gw.getActiveWindow()
+                    if win:
+                        win.restore()
+                        win.maximize()
+                        self._last_minimized_window = None
+                        return True, "Maximized window"
+                return False, "Could not maximize window"
+            
+            
             if action == "CLOSE_APPLICATION":
-                pyautogui.hotkey("alt", "f4")
-                return True, f"Closed active window ({target or 'current'})"
+                try:
+                    if target and target.lower() not in ("application", "current", "it_ref"):
+                        matching_windows = gw.getWindowsWithTitle(target)
+
+                        if not matching_windows:
+                            return False, f"No open window found for '{target}'"
+
+                        win = matching_windows[0]
+                        original_title = win.title
+
+                        if win.isMinimized:
+                            win.restore()
+
+                        win.activate()
+                        time.sleep(1)
+
+                        win.close()
+                        time.sleep(1)
+
+                        remaining_windows = gw.getWindowsWithTitle(target)
+
+                        if remaining_windows:
+                            return False, f"Could not close '{original_title}'"
+
+                        return True, f"Successfully closed '{original_title}'"
+
+                    pyautogui.hotkey("alt", "f4")
+                    return True, "Close command sent to active window"
+
+                except Exception as exc:
+                    return False, f"Could not close application: {str(exc)}"
+
 
             # 9. HIGH-RISK FILE DELETION (Demo 6 — Only reached after Security Layer approval)
             if action == "DELETE_FILE":

@@ -32,9 +32,9 @@ class VoiceEngine:
         self._stream: Optional[sd.InputStream] = None
 
         # VAD Parameters (Tuned for desktop microphones)
-        self.energy_threshold: float = 0.035     # RMS amplitude to trigger speech start
+        self.energy_threshold: float = 0.015     # RMS amplitude to trigger speech start
         self.silence_duration_s: float = 0.75    # Seconds of silence to mark end of phrase
-        self.min_phrase_duration_s: float = 0.35 # Ignore brief clicks/coughs
+        self.min_phrase_duration_s: float = 0.35 # Ignore brief cluvicorn app.main:app --host 127.0.0.1 --port 8000icks/coughs
         self.max_phrase_duration_s: float = 8.0  # Cap single utterance length
 
         self._latest_state = VoiceState(
@@ -151,9 +151,11 @@ class VoiceEngine:
             segments, _ = self._model.transcribe(
                 audio_np,
                 language="en",
-                beam_size=1,
-                vad_filter=True,
+                beam_size=5,
+                vad_filter=False,
                 condition_on_previous_text=False,
+                temperature=0.0,
+                initial_prompt="SYNTRA, open Notepad, open browser, close application, scroll, click.",
             )
 
             texts = []
@@ -174,7 +176,7 @@ class VoiceEngine:
                 ".",
             ):
                 avg_conf = round(float(np.mean(probs)), 3) if probs else 0.85
-                avg_conf = min(max(avg_conf, 0.50), 0.99)
+                avg_conf = min(max(avg_conf, 0.0), 1.0)
 
                 state = VoiceState(
                     text=full_text,

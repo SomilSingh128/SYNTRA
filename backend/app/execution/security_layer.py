@@ -108,12 +108,26 @@ class SecurityLayer:
                 )
 
             # 3. MEDIUM RISK -> Elevated confidence threshold
-            if risk == RiskLevel.MEDIUM and fusion_score < 0.75:
+            # 3. MEDIUM RISK -> Always require explicit confirmation
+            if risk == RiskLevel.MEDIUM:
+                self._pending_intent = intent
+                self._pending_meta = meta
+                self._prompt_expires_at = now + self.confirmation_timeout_s
+
+                msg = (
+                    f"Confirmation required for {intent.intent} "
+                    f"({intent.target or 'selected application'}). "
+                    "Show THUMBS UP or say 'Confirm' to proceed, "
+                    "or THUMBS DOWN / 'Cancel' to abort."
+                )
+
+                logger.warning(msg)
+
                 return (
-                    ExecutionStatus.BLOCKED,
+                    ExecutionStatus.AWAITING_CONFIRMATION,
                     RiskLevel.MEDIUM,
                     intent,
-                    f"Medium-risk action '{intent.intent}' blocked (score {fusion_score:.2f} < 0.75).",
+                    msg,
                 )
 
             return (
@@ -134,7 +148,7 @@ class SecurityLayer:
             return SecurityPrompt(
                 active=True,
                 intent_summary=f"{self._pending_intent.intent} ({target_str})",
-                risk_level=RiskLevel.HIGH,
+                risk_level=self.classify_risk(self._pending_intent, self._pending_meta),
                 message="Show Thumbs Up or say 'Confirm' to execute, or Thumbs Down / 'Cancel' to abort.",
                 expires_at=self._prompt_expires_at,
             )
