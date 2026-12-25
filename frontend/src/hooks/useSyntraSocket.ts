@@ -12,16 +12,17 @@ export function useSyntraSocket() {
     let alive = true;
 
     const connect = () => {
-      const scheme =
-        location.protocol === 'https:' ? 'wss' : 'ws';
+      const backendUrl =
+        import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 
-      ws = new WebSocket(
-        `${scheme}://${location.host}/ws/telemetry`
-      );
+      const wsUrl = new URL('/ws/telemetry', backendUrl);
 
-      ws.onopen = () => {
-        setConnected(true);
-      };
+      wsUrl.protocol =
+        wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+
+      ws = new WebSocket(wsUrl.toString());
+
+      ws.onopen = () => setConnected(true);
 
       ws.onmessage = (event) => {
         try {
@@ -40,9 +41,7 @@ export function useSyntraSocket() {
         }
       };
 
-      ws.onerror = () => {
-        ws?.close();
-      };
+      ws.onerror = () => ws?.close();
     };
 
     connect();
